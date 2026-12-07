@@ -8,7 +8,6 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-
   portainer:
     image: portainer/portainer-ce:lts
     container_name: portainer

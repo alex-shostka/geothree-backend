@@ -18,7 +18,7 @@ app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["G
 
 
 def transparent_png(size: int = 256) -> bytes:
-    """Прозрачный PNG size×size, отдаётся вместо отсутствующих тайлов."""
+    """Прозрачный PNG size x size, отдаётся вместо отсутствующих тайлов."""
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
     header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)  # RGBA
