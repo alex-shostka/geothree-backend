@@ -18,7 +18,17 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - portainer_data:/data
-
+  tiles:
+    build: ./tiles
+    container_name: geothree-tiles
+    restart: unless-stopped
+    environment:
+      TILES_DIR: /data/tiles
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - /srv/tiles:/data/tiles:ro
 volumes:
   pgdata:
   portainer_data:
