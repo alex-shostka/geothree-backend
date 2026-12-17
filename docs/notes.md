@@ -62,6 +62,20 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - Layers `syn-NNNNN` (`kind = 'synthetic'`): squares, hexagons or Voronoi cells clipped to the city
   boundary, with a random cell size. Written with `COPY`.
 - `docker compose run --rm generator --layers N --features M --seed S [--reset]`.
+- Speed on the VM: ~2200 features/s, ~63 ms per layer (900 layers in 59 s).
+- Loaded: 1000 synthetic layers (`--seed 1` for 100, `--seed 2` for 900), 139 780 features in total.
+
+### First measurements (1004 layers, 139 780 features)
+- Sizes: table 134 MB, GIST index 7.4 MB, everything with TOAST and indexes 179 MB.
+- Screen-sized bbox around Centrum (`geom && ST_MakeEnvelope(4.880, 52.365, 4.905, 52.380, 4326)`), all layers:
+  5012 features. With GIST (bitmap index scan): **16 ms**, 2.9k pages. Full scan (index disabled):
+  **85 ms**, 25k pages, 134 768 rows thrown away. The gap grows with the table: a full scan is linear in
+  table size, while the index cost follows the result size.
+- Same bbox, one layer: the planner picks the `layer_id` B-tree over GIST (a layer has only ~140 rows,
+  filtering them by bbox is cheaper): **0.5 ms**.
+- The planner estimated 1194 rows for the bbox but got 5012: geometry statistics are rough.
+- The real problem for the frontend is the result size: 5 features per layer per screen × 1000 layers =
+  5000 objects; at 9000 layers that is ~45 000. Showing "everything" needs tiles, aggregation or limits.
 
 ## Technologies in the project
 Python, FastAPI, Uvicorn, Shapely, NumPy, psycopg 3, Docker, Docker Compose (profiles), PostgreSQL 17,
