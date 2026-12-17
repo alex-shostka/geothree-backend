@@ -40,6 +40,24 @@ services:
       PGDATABASE: ${POSTGRES_DB}
     depends_on:
       - db
+  # Web UI for the database, with a map view for geometry results (Geometry Viewer).
+  # Opt-in through the "tools" profile: docker compose --profile tools up -d pgadmin
+  # It reaches Postgres inside the Docker network, so the server to register is host "db", port 5432.
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: geothree-pgadmin
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - db
 volumes:
   pgdata:
   portainer_data:
+  pgadmin_data:

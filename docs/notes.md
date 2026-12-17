@@ -24,8 +24,9 @@ Code is written on the Mac and everything runs on the VM; changes get there with
 | `portainer` | `portainer/portainer-ce:lts` | Docker GUI, port `9443` |
 | `tiles` | `./tiles` | FastAPI raster tile server, port `8000` |
 | `generator` | `./generator`, profile `tools` | Synthetic layer generator, run on demand |
+| `pgadmin` | `dpage/pgadmin4`, profile `tools` | Web UI for the DB with a map view, port `5050` |
 
-Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`.
+Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`.
 
 ## Done
 
