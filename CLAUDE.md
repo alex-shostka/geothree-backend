@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Backend for the **GEO Three Scene** frontend, built as a learning project: the owner wants to write, deploy and operate it themselves, covering as many technologies as possible, on free hosting only. When choosing between approaches, explain the trade-off rather than silently picking one. The owner writes in Russian.
+
+The frontend scene is centred on **Amsterdam**, so real data layers should come from there.
+
+**Workflow:** this checkout only holds code. Everything runs on the VM, where the owner types commands by hand: files reach it through git (pushed from here, pulled on the VM). Work in small steps: give exact VM commands, explain them, and wait for the pasted output before going on.
+
+The stack runs with Docker Compose on a Linux host. It currently runs on a local Ubuntu Server VM; the planned target is Oracle Cloud Always Free, **arm64** (A1.Flex, 2 OCPU / 12 GB), so any new image or dependency must have an arm64 build.
+
+## Layout and how the pieces connect
+
+`docker-compose.yml` defines three services:
+
+- `db`: `postgis/postgis:17-3.5`. Credentials come from `.env` (gitignored, not in the repo; create it by hand on each host). Data lives in the `pgdata` named volume. Nothing in the code uses the database yet.
+- `portainer`: Docker GUI on port 9443.
+- `tiles`: the only code in the repo. It is built from `tiles/` (Dockerfile → `uvicorn app.main:app` on port 8000).
+
+`tiles/app/main.py` is a single-file FastAPI raster tile server:
+- Tiles are **raster PNG in XYZ scheme** (not MVT), read from `TILES_DIR/{layer}/{z}/{x}/{y}.png`. In compose, the host directory `/srv/tiles` is mounted read-only as `/data/tiles`. The tiles are not in git; on a new host they are copied over with rsync.
+- A layer is any subdirectory of `TILES_DIR`. `/layers` derives min/max zoom from the numeric subfolder names.
+- A missing tile returns a generated transparent 256×256 PNG with status 200, not a 404. The frontend relies on this.
+- Layer names are validated against `^[a-z0-9_-]+$`, and x/y are range-checked against `2**z`. This is the path-traversal guard; keep it when you add routes.
+- `CORS_ORIGINS` (comma-separated) and `TILES_DIR` are set through environment variables in compose.
+
+## Code comments
+
+Write comments in English. Prefer one block comment at the top of a file or section that explains what it is and how it works; don't comment line by line.
+
+## Commands
+
+```bash
+docker compose up -d --build tiles   # rebuild and restart the tile server after code changes
+docker compose logs -f tiles
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER"'   # vars come from .env inside the container; psql opens a pager, exit with q
+
+# run the tile server without Docker (from tiles/)
+pip install -r requirements.txt
+TILES_DIR=/path/to/tiles uvicorn app.main:app --reload
+```
+
+There are no tests, linter config or CI yet.
+
+## Roadmap context
+
+Planned, in rough order: migration to Oracle Cloud (bind 5432/9443 to localhost and reach them through an SSH tunnel; only ports 22/80/443 public), `.env.example`, Caddy with HTTPS, off-cloud backups (`pg_dump` and tiles), a PostGIS-backed layers API (the frontend must handle 9000+ layers; FastAPI vs Django is undecided), Martin for MVT, and GeoServer on demand. Oracle reclaims instances that stay idle for 7 days, so recurring load should be real work (cron jobs, tile generation, tests), not a dummy load generator.
