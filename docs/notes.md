@@ -2,7 +2,7 @@
 
 A learning backend for the **GEO Three Scene** frontend (the scene is centred on Amsterdam). The goal is to
 go through the fullstack path myself (write it, deploy it, run it) and cover as many technologies from the
-competency map as possible. Hosting must be free.
+competency map as possible: the Fullstack square only (see [plan.md](plan.md)). Hosting must be free.
 
 Repository: `git@github.com:alex-shostka/geothree-backend.git` (private), branch `master`.
 Code is written on the Mac and everything runs on the VM; changes get there with `git pull`.
@@ -114,11 +114,7 @@ XYZ tiling, CORS, HTTP caching.
 
 ## Next
 
-### Now: step 1 of the map (data in PostGIS)
-- Run the generator for 9000 layers; `EXPLAIN ANALYZE` bbox queries with and without the index.
-- Simplification per zoom level: `ST_Simplify` opens gaps between neighbouring districts;
-  `ST_CoverageSimplify` fixes that but needs GEOS 3.12+, and the current image has GEOS 3.9.
-- Keep the useful queries in the repository (material for the post "From table to tile").
+The order of steps and their status live in [plan.md](plan.md). This section keeps the details.
 
 ### Move to Oracle Cloud Always Free
 - Account: a tenancy name without personal data (option: `geothreelab`), region **Singapore**
@@ -152,20 +148,6 @@ at least ~5% of the time, ≈ 8 h a week).
 ### Backups (outside Oracle)
 - Scheduled `pg_dump` + a copy of `/srv/tiles` on the Mac or in Cloudflare R2.
 
-### Layers API (step 2 of the map)
+### Layers API
 - Topic for posts: **9000+ layers** on the frontend (load limits, how many can be shown at once).
-- FastAPI: `/v1/layers` with pagination, bbox filter, GeoJSON, Pydantic schemas, OpenAPI.
-- Staying on FastAPI; GeoDjango maybe later as a separate small app.
-
-### Map server
-- **Martin**: vector tiles (MVT) straight from PostGIS, lightweight, available for Arm. The main option.
-  First write an own `ST_AsMVT` endpoint to understand how it works.
-- **GeoServer**: heavier (2–3 GB RAM), but WMS/WFS/OGC appear in many job ads. Run it when needed.
-- Memory budget on 12 GB: PostGIS 3–4, FastAPI 1, Martin + Portainer + Caddy ~1, GeoServer 2–3.
-
-### Later
-- Authentication and per-layer permissions (JWT, row-level security).
-- pytest + GitHub Actions (arm64 image builds, deploy over SSH).
-- Live data: MQTT → WebSocket (in Node.js), Redis.
-- AI demo: incoming emergency messages → AI understands them → a labelled point on the map.
-- Monitoring (Prometheus + Grafana or Uptime Kuma), load tests (k6 / locust).
+- FastAPI for the layers API; Django is a separate admin service (tenants, users, JWT), see plan step 5.

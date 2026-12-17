@@ -51,8 +51,8 @@ There are no tests, linter config or CI yet.
 
 ## Project notes
 
-`docs/notes.md` is the owner's living project log: environment, what's done, solved problems, the Oracle migration checklist and the plan. Update it when a step is finished or a new problem is solved.
+`docs/notes.md` is the owner's living project log: environment, what's done, solved problems, the Oracle migration checklist. `docs/plan.md` holds the order of steps and their status, and maps every item of the **Fullstack** square of the owner's competency map to tasks in this project. The Software Engineer (Geospatial) square is out of scope: no Martin, GeoServer, MVT or geometry research beyond what the API needs. Update both when a step is finished or a new problem is solved; don't mark the competency map itself unless asked.
 
 ## Roadmap context
 
-Planned, in rough order: migration to Oracle Cloud (bind 5432/9443 to localhost and reach them through an SSH tunnel; only ports 22/80/443 public), `.env.example`, Caddy with HTTPS, off-cloud backups (`pg_dump` and tiles), a PostGIS-backed layers API (the frontend must handle 9000+ layers; FastAPI vs Django is undecided), Martin for MVT, and GeoServer on demand. Oracle reclaims instances that stay idle for 7 days, so recurring load should be real work (cron jobs, tile generation, tests), not a dummy load generator.
+The plan is in `docs/plan.md`: layers API on FastAPI, Terraform/Ansible and the move to Oracle Cloud (bind 5432/5050/9443 to localhost, only 22/80/443 public), HTTPS and CI/CD, tenants and permissions (a Django admin service issues JWTs), Redis, event-driven jobs (RabbitMQ, Python workers, MinIO), live data (Python simulator, Kafka, TimescaleDB, Node.js WebSocket + GraphQL gateway), observability, k3s, AWS serverless. Java, C#, Go, PHP and C++ are put off: the owner studies them separately later, so write new services in Python (Node.js only for the realtime gateway). 12 GB on Oracle is not enough for everything at once, so heavy services go under compose profiles. Oracle reclaims instances that stay idle for 7 days, so recurring load should be real work (cron jobs, tests), not a dummy load generator.
