@@ -63,10 +63,17 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - Layers `syn-NNNNN` (`kind = 'synthetic'`): squares, hexagons or Voronoi cells clipped to the city
   boundary, with a random cell size. Written with `COPY`.
 - `docker compose run --rm generator --layers N --features M --seed S [--reset]`.
-- Speed on the VM: ~2200 features/s, ~63 ms per layer (900 layers in 59 s).
-- Loaded: 1000 synthetic layers (`--seed 1` for 100, `--seed 2` for 900), 139 780 features in total.
+- Loaded: 1000 synthetic layers (`--reset --layers 1000 --seed 1`), 138 645 features; 1000 layers in 21 s
+  (~6500 features/s) on the VM.
+- Why the city boundary is simplified (25 m) before clipping: the first version clipped cells to the
+  detailed outline. Edge cells were 46% of the features but carried 136 points on average (max 2112)
+  instead of 7, i.e. 92% of the geometry volume: the table was 134 MB (179 MB total). With the boundary
+  simplified from 8384 to 276 points, edge cells drop to 11% with 17 points on average (max 71), the
+  table shrinks to 38 MB (48 MB total), and generation is 3x faster. Lesson: one detailed edge copied
+  into thousands of objects dominates storage; at ~7 points per polygon, row overhead and `props` weigh
+  about as much as the geometry itself (24 MB of geometry in a 38 MB table).
 
-### First measurements (1004 layers, 139 780 features)
+### First measurements (1004 layers, 139 780 features, before the boundary fix)
 - Sizes: table 134 MB, GIST index 7.4 MB, everything with TOAST and indexes 179 MB.
 - Screen-sized bbox around Centrum (`geom && ST_MakeEnvelope(4.880, 52.365, 4.905, 52.380, 4326)`), all layers:
   5012 features. With GIST (bitmap index scan): **16 ms**, 2.9k pages. Full scan (index disabled):
