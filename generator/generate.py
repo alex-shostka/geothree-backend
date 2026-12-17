@@ -10,6 +10,12 @@ boundary. The boundary is the union of the already loaded ams-stadsdelen layer.
 Cells are built in a local metric plane centred on the city: degrees are
 converted to metres, with longitude scaled by cos(latitude). That keeps the
 cells from being stretched; they are converted back to lon/lat before writing.
+
+The boundary is simplified (25 m by default) before clipping. The detailed
+outline has ~10 000 points, and every cell on the edge would inherit its piece
+of it: in a first run, edge cells made up 46% of the features but 92% of the
+geometry volume (136 points on average instead of 7). Synthetic layers are
+meant to model many layers, not to copy the coastline thousands of times.
 Rows go into features through COPY, the fastest way to bulk-load PostgreSQL.
 
 Synthetic layers have kind = 'synthetic' and slugs syn-00001, syn-00002, ...
@@ -127,6 +133,8 @@ def main():
     parser.add_argument("--features", type=int, default=100, help="average features per layer (default 100)")
     parser.add_argument("--seed", type=int, help="random seed, for a repeatable result")
     parser.add_argument("--reset", action="store_true", help="delete all synthetic layers first")
+    parser.add_argument("--boundary-tolerance", type=float, default=25,
+                        help="simplify the city boundary by this many metres before clipping (default 25, 0 = off)")
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
 
@@ -139,6 +147,10 @@ def main():
         city = load_boundary(conn)
         plane = LocalPlane(city.centroid.x, city.centroid.y)
         boundary = plane.to_local(city)
+        detailed_points = shapely.get_num_coordinates(boundary)
+        if args.boundary_tolerance > 0:
+            boundary = shapely.simplify(boundary, args.boundary_tolerance, preserve_topology=True)
+        print(f"city boundary: {detailed_points} -> {shapely.get_num_coordinates(boundary)} points")
         shapely.prepare(boundary)
 
         start = conn.execute(
