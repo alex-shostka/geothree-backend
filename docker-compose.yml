@@ -28,6 +28,18 @@ services:
       - "8000:8000"
     volumes:
       - /srv/tiles:/data/tiles:ro
+  # One-off tool, not a server: the "tools" profile keeps it out of `up`.
+  # Run with: docker compose run --rm generator --layers 100 --seed 1
+  generator:
+    build: ./generator
+    profiles: ["tools"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    depends_on:
+      - db
 volumes:
   pgdata:
   portainer_data:

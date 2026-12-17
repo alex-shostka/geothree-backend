@@ -27,13 +27,13 @@ The stack runs with Docker Compose on a Linux host. It currently runs on a local
 - Layer names are validated against `^[a-z0-9_-]+$`, and x/y are range-checked against `2**z`. This is the path-traversal guard; keep it when you add routes.
 - `CORS_ORIGINS` (comma-separated) and `TILES_DIR` are set through environment variables in compose.
 
-Layer data lives in PostGIS: `db/schema.sql` defines `layers` (one row per layer) and `features` (all objects, `layer_id`, `props jsonb`, geometry in EPSG:4326). Loaders in `db/load/` run on the VM host: ogr2ogr writes raw data to the `staging` schema, then SQL moves it into `features`. Amsterdam districts come from the city's WFS (`api.data.amsterdam.nl/v1/wfs/gebieden/`, RD New EPSG:28992, curved geometries).
+Layer data lives in PostGIS: `db/schema.sql` defines `layers` (one row per layer) and `features` (all objects, `layer_id`, `props jsonb`, geometry in EPSG:4326). Loaders in `db/load/` run on the VM host: ogr2ogr writes raw data to the `staging` schema, then SQL moves it into `features`. Amsterdam districts come from the city's WFS (`api.data.amsterdam.nl/v1/wfs/gebieden/`, RD New EPSG:28992, curved geometries). Synthetic layers for scale tests (`kind = 'synthetic'`, slugs `syn-NNNNN`) come from `generator/generate.py` (Shapely tessellations clipped to the city, written with COPY). It runs as the compose service `generator` under the `tools` profile: `docker compose run --rm generator --layers N --seed S [--reset]`.
 
 Host gotcha: when systemd-networkd restarts on Ubuntu, it removes addresses from Docker's `br-*` bridges. Ports still accept connections but then hang or close, and `docker-proxy` looks healthy. `sudo systemctl restart docker` restores them.
 
 ## Code comments
 
-Write comments in English. Prefer one block comment at the top of a file or section that explains what it is and how it works; don't comment line by line.
+Write comments and docs (`docs/`, README) in English. Prefer one block comment at the top of a file or section that explains what it is and how it works; don't comment line by line.
 
 ## Commands
 
@@ -48,6 +48,10 @@ TILES_DIR=/path/to/tiles uvicorn app.main:app --reload
 ```
 
 There are no tests, linter config or CI yet.
+
+## Project notes
+
+`docs/notes.md` is the owner's living project log: environment, what's done, solved problems, the Oracle migration checklist and the plan. Update it when a step is finished or a new problem is solved.
 
 ## Roadmap context
 
