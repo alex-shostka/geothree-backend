@@ -2,8 +2,8 @@
 
 This document describes the subject area of the project in plain words, the way a database textbook
 describes its demo database before showing any SQL. It says which things exist in the domain, how they
-relate and which rules hold. Data types, keys and constraints live in the schema (`db/schema.sql`, later
-the migrations); this text explains *why* the schema looks the way it does.
+relate and which rules hold. Data types, keys and constraints live in the schema (the Alembic
+migrations in `migrate/alembic/versions/`); this text explains *why* the schema looks the way it does.
 
 Every entity is marked: **[built]** exists in the database now, **[planned]** comes with a step of
 [plan.md](plan.md). The real situation is simplified on purpose, but the essential parts are kept.

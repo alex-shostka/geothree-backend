@@ -61,7 +61,7 @@ real load against idle reclamation.
 | 1.5 | pgAdmin in compose | Docker | ✅ |
 | 1.6 | Table size analysis: 134 → 38 MB | SQL | ✅ |
 | 1.7 | Save the useful queries to `db/queries/` | SQL | ✅ |
-| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic or plain numbered SQL) | SQL, Python | ▶ |
+| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic, plain SQL in `op.execute`) | SQL, Python | ✅ |
 
 ## Step 2 — Layers API (FastAPI)
 

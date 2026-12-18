@@ -36,11 +36,17 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - CORS, `Cache-Control`.
 - Tiles are **raster PNGs** on the VM in `/srv/tiles/basemap/{z}/{x}/{y}.png`, mounted as `/srv/tiles:/data/tiles:ro`.
 
-### Layer database (`db/schema.sql`)
+### Layer database (Alembic migrations in `migrate/`)
 - `layers`: one row per layer (`slug`, `name`, `kind` = `real` / `synthetic`, `source`).
 - `features`: the objects of all layers in one table: `layer_id`, `props jsonb`, `geom geometry(Geometry, 4326)`.
 - Indexes: GIST on `geom`, B-tree on `layer_id`. The `staging` schema holds raw imports.
 - The `postgis_tiger_geocoder` extension (a US geocoder that ships with the image) was dropped by hand.
+- Migrations: `0001_initial_schema` is the baseline that replaced the hand-applied `db/schema.sql`.
+  Checked on an empty test database (`upgrade` → `downgrade base` → `upgrade`), then compared with the
+  live schema via `pg_dump -s`. The only difference was `ALTER TABLE features CLUSTER ON features_geom_gist`,
+  left by the CLUSTER experiment: schema drift that happened outside migrations. It is kept out of the
+  migrations on purpose (physical order is an operational choice, decided with the API).
+  The live database was attached with `alembic stamp 0001`.
 
 ### Real data: Amsterdam districts (`db/load/`)
 - Source: the WFS of the city's district register, `https://api.data.amsterdam.nl/v1/wfs/gebieden/`.
@@ -163,7 +169,7 @@ The order of steps and their status live in [plan.md](plan.md). This section kee
   The Python services, Portainer and Martin are fine.
 - Apply the Docker exclusion for systemd-networkd right away (see "Solved problems").
 - Migration: `git clone` → create `.env` by hand → `rsync` tiles to `/srv/tiles` → `docker compose up -d`
-  → `db/schema.sql` → `db/load/amsterdam_gebieden.sh`.
+  → `docker compose run --rm --build migrate upgrade head` → `db/load/amsterdam_gebieden.sh`.
 - Add `.env.example` (variable names without values) and move `CORS_ORIGINS` into `.env`.
 
 ### Guard against idle reclamation
