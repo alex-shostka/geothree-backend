@@ -40,6 +40,18 @@ services:
       PGDATABASE: ${POSTGRES_DB}
     depends_on:
       - db
+  # Schema migrations (Alembic, scripts in migrate/). Rebuild after adding a migration:
+  #   docker compose run --rm --build migrate upgrade head
+  migrate:
+    build: ./migrate
+    profiles: ["tools"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    depends_on:
+      - db
   # Web UI for the database, with a map view for geometry results (Geometry Viewer).
   # Opt-in through the "tools" profile: docker compose --profile tools up -d pgadmin
   # It reaches Postgres inside the Docker network, so the server to register is host "db", port 5432.

@@ -85,6 +85,39 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - The real problem for the frontend is the result size: 5 features per layer per screen × 1000 layers =
   5000 objects; at 9000 layers that is ~45 000. Showing "everything" needs tiles, aggregation or limits.
 
+### Saved queries (`db/queries/`)
+- Numbered `.sql` files with a header comment, parameters as psql variables with defaults;
+  run with `db/queries/run.sh <name> [-v var=value]`: overview, storage, bbox EXPLAIN, district lookup,
+  layer peek.
+
+### Cache and physical order (1004 layers, 139 307 features, 38 MB table, `03_bbox_explain`)
+Same Centrum bbox, 4982 features. A = all layers via GIST, B = one layer, C = full scan.
+
+| | A cold | A warm | B warm | C |
+|---|---|---|---|---|
+| Insertion order (after `VACUUM FULL`) | 272 ms, 1308 pages from disk | **6.9 ms** | **0.13 ms**, 15 pages | 48–58 ms |
+| After `CLUSTER features USING features_geom_gist` (4 s) | 8.2 ms | **3.0 ms** | 1.3 ms, 108 pages | 34–40 ms |
+
+- **Cold cache dominates.** Right after `VACUUM FULL` nothing was in memory: the index plan took 272 ms
+  and lost to the full scan. A second run (all `shared hit`) took 6.9 ms.
+- **Rows of one screen were scattered.** The generator writes layer by layer and every layer covers the
+  whole city, so 4982 rows lay on 1507 different pages: the index read a third of the table, in random
+  order. `CLUSTER` rewrote the table in GIST order: 410 pages, cold run 33x faster, warm 2.3x.
+- **The price is paid by the per-layer query.** After `CLUSTER` a layer's 200 rows are spread over the
+  file; the planner noticed (correlation of `layer_id` dropped) and switched B to `BitmapAnd` of both
+  indexes: 9 heap pages but ~100 index pages, 10x slower (still ~1 ms). Physical order can favour only
+  one access pattern; choose it after the API's main query is known. Options: `CLUSTER` by `layer_id`,
+  or a composite GiST index `(layer_id, geom)` with `btree_gist`.
+- `CLUSTER` is one-off: new rows are appended unordered, so it has to be repeated (a nightly cron job,
+  which is also real load against Oracle's idle reclamation). It locks the table while it runs.
+- **A full scan never warms the cache.** A table larger than 1/4 of `shared_buffers` (128 MB default →
+  32 MB) is scanned through a 256 KB ring buffer, so C keeps reading ~2600–4100 pages (from the Linux page
+  cache, hence tens of ms, not hundreds). Only index pages stay in PostgreSQL's memory.
+- **A new connection costs ~17 ms of planning.** Every `run.sh` call is a new backend that loads table,
+  type and PostGIS function metadata again (`Planning: Buffers: shared hit=140`); the second query in the
+  same session plans in 0.4 ms. The API must keep a connection pool.
+- The planner still expects ~1200 rows for this bbox and gets 4982: geometry statistics are rough.
+
 ## Technologies in the project
 Python, FastAPI, Uvicorn, Shapely, NumPy, psycopg 3, Docker, Docker Compose (profiles), PostgreSQL 17,
 PostGIS 3.5, GDAL/OGR (`ogr2ogr`, WFS driver), OGC WFS, coordinate reference systems (RD New → WGS84),

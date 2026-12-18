@@ -6,6 +6,7 @@ GeoServer or geometry research beyond what the API needs. Java, C#, Go, PHP and 
 owner will study them separately later, so their tasks are listed under "Later" and the services that
 would have used them are written in Python. The competency map itself is **not updated yet**.
 
+The subject area (entities, rules, typical questions) is described in [domain.md](domain.md).
 Details, measurements and lessons go to [notes.md](notes.md); this file says what is done, what is next
 and which map item each task trains.
 
@@ -59,8 +60,8 @@ real load against idle reclamation.
 | 1.4 | 1000 synthetic layers, `EXPLAIN (ANALYZE, BUFFERS)`: GIST vs full scan | SQL | ✅ |
 | 1.5 | pgAdmin in compose | Docker | ✅ |
 | 1.6 | Table size analysis: 134 → 38 MB | SQL | ✅ |
-| 1.7 | Save the useful queries to `db/queries/` | SQL | ▶ |
-| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic or plain numbered SQL) | SQL, Python | ☐ |
+| 1.7 | Save the useful queries to `db/queries/` | SQL | ✅ |
+| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic or plain numbered SQL) | SQL, Python | ▶ |
 
 ## Step 2 — Layers API (FastAPI)
 
