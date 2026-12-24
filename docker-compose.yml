@@ -37,6 +37,21 @@ services:
       - "8000:8000"
     volumes:
       - /srv/tiles:/data/tiles:ro
+  # Layers API (FastAPI). Connects as geothree_app (DML only, see migration 0002), not as the owner.
+  api:
+    build: ./api
+    container_name: geothree-api
+    restart: unless-stopped
+    environment:
+      PGHOST: host.docker.internal
+      PGUSER: geothree_app
+      PGPASSWORD: ${GEOTHREE_APP_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      API_CORS_ORIGINS: http://localhost:5173
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8001:8000"
   # One-off tool, not a server: the "tools" profile keeps it out of `up`.
   # Run with: docker compose run --rm generator --layers 100 --seed 1
   generator:
