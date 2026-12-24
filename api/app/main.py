@@ -33,7 +33,7 @@ async def health():
 @app.get("/health/db")
 async def health_db():
     try:
-        async with pool.connection() as conn:
+        async with pool.connection(timeout=5) as conn:  # default wait is 30 s, too long for a probe
             cur = await conn.execute(
                 "SELECT current_user, current_database(), postgis_lib_version()"
             )
