@@ -60,7 +60,8 @@ real load against idle reclamation.
 | 1.5 | pgAdmin in compose                                                                       | Docker              | ✅     |
 | 1.6 | Table size analysis: 134 → 38 MB                                                         | SQL                 | ✅     |
 | 1.7 | Save the useful queries to `db/queries/`                                                 | SQL                 | ✅     |
-| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic or plain numbered SQL) | SQL, Python         | ▶      |
+| 1.8 | Schema migrations instead of a hand-applied `schema.sql` (Alembic, plain SQL)            | SQL, Python         | ✅     |
+| 1.9 | Native PostgreSQL 18 on the host: cluster, roles, `pg_hba.conf`, access from containers  | SQL, Docker         | ✅     |
 
 ## Step 2 — Layers API (FastAPI)
 
@@ -82,10 +83,10 @@ Oracle checklist in [notes.md](notes.md#move-to-oracle-cloud-always-free).
 
 | #   | Task                                                                               | Map items             | Status |
 | --- | ---------------------------------------------------------------------------------- | --------------------- | ------ |
-| 3.1 | `.env.example`, ports 5432/5050/9443 bound to `127.0.0.1`, healthchecks            | Docker                | ☐      |
-| 3.2 | Multi-stage arm64 images with `docker buildx`; an arm64 PostGIS image              | Docker                | ☐      |
+| 3.1 | `.env.example`, ports 5050/9443 bound to `127.0.0.1`, healthchecks, pinned deps    | Docker                | ☐      |
+| 3.2 | Multi-stage arm64 images with `docker buildx`                                      | Docker                | ☐      |
 | 3.3 | Oracle VM, network and security rules in Terraform (OCI provider)                  | Terraform             | ☐      |
-| 3.4 | Host setup in Ansible: Docker, networkd fix, users, firewall                       | Terraform (+ Ansible) | ☐      |
+| 3.4 | Host setup in Ansible: Docker, PostgreSQL cluster and roles, networkd fix, firewall | Terraform (+ Ansible) | ☐      |
 | 3.5 | Migration, idle reclamation guard                                                  | Docker                | ☐      |
 | 3.6 | Offline install on the local VM: `docker save` bundle, local registry, no internet | On-prem               | ☐      |
 

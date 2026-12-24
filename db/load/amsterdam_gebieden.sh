@@ -8,6 +8,8 @@
 #
 # Runs on the VM, from any directory: it reads .env from the project root and connects to
 # the host's PostgreSQL on localhost:5432. Needs gdal-bin and the psql client on the host.
+# OGR_PG_ENABLE_METADATA=NO stops GDAL from creating its metadata table and event trigger,
+# which needs a superuser; the owner role is not one.
 #
 #   db/load/amsterdam_gebieden.sh                         # stadsdelen ggwgebieden wijken buurten
 #   db/load/amsterdam_gebieden.sh bouwblokken             # only the layers named
@@ -27,7 +29,7 @@ LAYERS=("$@")
 
 for layer in "${LAYERS[@]}"; do
   echo "== $layer"
-  ogr2ogr -f PostgreSQL "PG:dbname=$PGDATABASE" "$WFS" "app:$layer" \
+  ogr2ogr --config OGR_PG_ENABLE_METADATA NO -f PostgreSQL "PG:dbname=$PGDATABASE" "$WFS" "app:$layer" \
     -nln "staging.ams_$layer" -overwrite \
     -t_srs EPSG:4326 -nlt MULTIPOLYGON -lco GEOMETRY_NAME=geom
 

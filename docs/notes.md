@@ -16,14 +16,54 @@ Code is written on the Mac and everything runs on the VM; changes get there with
 - systemd-networkd leaves Docker interfaces alone: `/etc/systemd/network/10-docker-unmanaged.network`
   and `/etc/systemd/networkd.conf.d/10-docker.conf` (see "Solved problems").
 - `gdal-bin` installed on the host (the data loader needs it).
+- PostgreSQL 18 + PostGIS 3.6 installed natively from Ubuntu packages (see "Database server").
+
+### Database server (native, cluster `18/geothree`)
+Moved out of Docker on 2026-12-24: with the database in a container it was hard to see the server's
+files, logs and processes. Now it is a normal Ubuntu service.
+- Packages: `postgresql` (18.7) and `postgresql-18-postgis-3` (PostGIS 3.6.2, GEOS 3.14.1, PROJ 9.7.1).
+- Cluster renamed from `main`: `sudo pg_renamecluster 18 main geothree`. Service `postgresql@18-geothree`,
+  config `/etc/postgresql/18/geothree/`, data `/var/lib/postgresql/18/geothree`,
+  log `/var/log/postgresql/postgresql-18-geothree.log`. Inspect with `pg_lsclusters`.
+- Naming: everything of the project starts with `geothree`. Roles belong to the whole cluster, so the
+  prefix keeps them apart from anything else on the server; each cluster has its own roles.
+
+  | Role | Rights | Used by |
+  |---|---|---|
+  | `postgres` | superuser, peer login only (`sudo -u postgres psql`), no password | admin tasks |
+  | `geothree_owner` | owns database `geothree` | migrations, loader, generator, `run.sh` |
+  | `geothree_app` (later) | DML only | the API |
+  | `geothree_readonly` (later) | SELECT | pgAdmin, experiments |
+
+  Databases: `geothree`, later `geothree_test` (pytest). The PostGIS extension is created by `postgres`
+  (`CREATE EXTENSION postgis` needs a superuser), so migration 0001's `IF NOT EXISTS` is a no-op here.
+- Setup on a new host:
+  ```bash
+  sudo apt install postgresql postgresql-18-postgis-3
+  sudo pg_renamecluster 18 main geothree
+  sudo -u postgres createuser --pwprompt geothree_owner
+  sudo -u postgres createdb --owner geothree_owner geothree
+  sudo -u postgres psql -d geothree -c "CREATE EXTENSION postgis;"
+  echo "listen_addresses = '*'" | sudo tee /etc/postgresql/18/geothree/conf.d/geothree.conf
+  echo "host    /^geothree      /^geothree_     172.30.0.0/24           scram-sha-256" | sudo tee -a /etc/postgresql/18/geothree/pg_hba.conf
+  sudo pg_ctlcluster 18 geothree restart
+  ```
+  plus `~/.pgpass` (`localhost:5432:*:geothree_owner:<password>`, mode 600) so host psql needs no password.
+- Access from containers: compose pins the default network to `172.30.0.0/24`; containers connect to
+  `host.docker.internal` (`extra_hosts: host-gateway`, i.e. the `docker0` address `172.17.0.1`). The
+  server listens on all interfaces, and `pg_hba.conf` lets in only `geothree*` roles to `geothree*`
+  databases (regex entries, PostgreSQL 16+) from that subnet, with a password. Check how the server
+  parsed the file with `SELECT * FROM pg_hba_file_rules;` (the `error` column).
+- Rebuilt from scratch: `migrate upgrade head` → loader → generator. Real layers match the Docker database
+  exactly. The old Docker volume `pgdata` is kept until the new setup has been in use for a while.
 
 ### Services (`docker-compose.yml`)
 | Service | Image / build | Purpose |
 |---|---|---|
-| `db` | `postgis/postgis:17-3.5` (PostgreSQL 17, PostGIS 3.5.2, GEOS 3.9, PROJ 7.2) | Layers and features |
 | `portainer` | `portainer/portainer-ce:lts` | Docker GUI, port `9443` |
 | `tiles` | `./tiles` | FastAPI raster tile server, port `8000` |
 | `generator` | `./generator`, profile `tools` | Synthetic layer generator, run on demand |
+| `migrate` | `./migrate`, profile `tools` | Alembic schema migrations, run on demand |
 | `pgadmin` | `dpage/pgadmin4`, profile `tools` | Web UI for the DB with a map view, port `5050` |
 
 Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`.
@@ -40,13 +80,14 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - `layers`: one row per layer (`slug`, `name`, `kind` = `real` / `synthetic`, `source`).
 - `features`: the objects of all layers in one table: `layer_id`, `props jsonb`, `geom geometry(Geometry, 4326)`.
 - Indexes: GIST on `geom`, B-tree on `layer_id`. The `staging` schema holds raw imports.
-- The `postgis_tiger_geocoder` extension (a US geocoder that ships with the image) was dropped by hand.
+- Only the `postgis` extension (the old Docker image also brought `postgis_tiger_geocoder` and others).
 - Migrations: `0001_initial_schema` is the baseline that replaced the hand-applied `db/schema.sql`.
   Checked on an empty test database (`upgrade` → `downgrade base` → `upgrade`), then compared with the
   live schema via `pg_dump -s`. The only difference was `ALTER TABLE features CLUSTER ON features_geom_gist`,
   left by the CLUSTER experiment: schema drift that happened outside migrations. It is kept out of the
   migrations on purpose (physical order is an operational choice, decided with the API).
-  The live database was attached with `alembic stamp 0001`.
+  The Docker database was attached with `alembic stamp 0001`; the native database was created by
+  `upgrade head` from empty.
 
 ### Real data: Amsterdam districts (`db/load/`)
 - Source: the WFS of the city's district register, `https://api.data.amsterdam.nl/v1/wfs/gebieden/`.
@@ -70,7 +111,14 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
   boundary, with a random cell size. Written with `COPY`.
 - `docker compose run --rm generator --layers N --features M --seed S [--reset]`.
 - Loaded: 1000 synthetic layers (`--reset --layers 1000 --seed 1`), 138 645 features; 1000 layers in 21 s
-  (~6500 features/s) on the VM.
+  (~6500 features/s) on the VM. On the native server: 138 312 features in 12.9 s.
+- **The same seed did not give the same data.** The boundary still had 8384 points, but simplification
+  gave 274 points instead of 276, and 333 fewer features came out. The generator image was rebuilt and
+  pip installed newer wheels within `shapely==2.1.*` / `numpy==2.*` (Shapely bundles its own GEOS).
+  A seed makes a run repeatable only together with exact dependency versions (a lock file).
+- A freshly loaded table has a bigger GIST index: 7360 kB vs 5000 kB after `CLUSTER` in the Docker
+  database. Rows arrive in random spatial order, index pages split and stay partly empty; `CLUSTER` or
+  `REINDEX` rebuilds the index compactly.
 - Why the city boundary is simplified (25 m) before clipping: the first version clipped cells to the
   detailed outline. Edge cells were 46% of the features but carried 136 points on average (max 2112)
   instead of 7, i.e. 92% of the geometry volume: the table was 134 MB (179 MB total). With the boundary
@@ -125,8 +173,8 @@ Same Centrum bbox, 4982 features. A = all layers via GIST, B = one layer, C = fu
 - The planner still expects ~1200 rows for this bbox and gets 4982: geometry statistics are rough.
 
 ## Technologies in the project
-Python, FastAPI, Uvicorn, Shapely, NumPy, psycopg 3, Docker, Docker Compose (profiles), PostgreSQL 17,
-PostGIS 3.5, GDAL/OGR (`ogr2ogr`, WFS driver), OGC WFS, coordinate reference systems (RD New → WGS84),
+Python, FastAPI, Uvicorn, Shapely, NumPy, psycopg 3, Docker, Docker Compose (profiles), PostgreSQL 18
+(native cluster, roles, `pg_hba.conf`), PostGIS 3.6, Alembic, GDAL/OGR (`ogr2ogr`, WFS driver), OGC WFS, coordinate reference systems (RD New → WGS84),
 Portainer, Linux (Ubuntu Server, sysctl, systemd-networkd, users and groups), Git + GitHub over SSH,
 XYZ tiling, CORS, HTTP caching.
 
@@ -148,8 +196,13 @@ XYZ tiling, CORS, HTTP caching.
   printf '[Network]\nManageForeignRoutes=no\nManageForeignRoutingPolicyRules=no\n' | sudo tee /etc/systemd/networkd.conf.d/10-docker.conf
   sudo systemctl restart systemd-networkd && sudo systemctl restart docker
   ```
-- `.env` variables are not visible in `docker compose exec db psql -U "$POSTGRES_USER"` → they exist only
-  inside the container: `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" ...'`.
+- Container → host Postgres: `no pg_hba.conf entry for host "172.18.0.5"` → the network kept its old subnet.
+  `docker compose down` skipped pgadmin (profile `tools`), which still held the network, so it was not
+  recreated. Fix: `docker compose --profile tools down --remove-orphans`, then `up -d`.
+- `psql` as `alex` → `role "alex" does not exist`: without `-U` psql uses the Linux user name. Pass
+  `-U geothree_owner`, or set `PGHOST`, `PGUSER`, `PGDATABASE` in `~/.bashrc`.
+- ogr2ogr: `User lacks super user privilege to be able to create event trigger` → GDAL tries to set up
+  its metadata table; harmless, silenced with `--config OGR_PG_ENABLE_METADATA NO`.
 
 ## Next
 
@@ -163,13 +216,15 @@ The order of steps and their status live in [plan.md](plan.md). This section kee
   (200 GB limit in total). The **Always Free-eligible** label is required; disk Balanced (10 VPU).
 - During the 30-day trial, create only Always Free resources.
 - Network: only `22`, `80`, `443` open to the outside. Portainer (`9443`) and PostgreSQL (`5432`) over an SSH
-  tunnel; bind them to `127.0.0.1` in compose, because Docker bypasses ufw.
-- Check **arm64 images**: `postgis/postgis` (historically amd64 only; fallbacks are `imresamu/postgis` or a
-  custom build `FROM postgres:17` + `postgresql-17-postgis-3`, which also gets a newer GEOS), GeoServer.
-  The Python services, Portainer and Martin are fine.
+  tunnel; bind Portainer and pgAdmin to `127.0.0.1` in compose, because Docker bypasses ufw. PostgreSQL is
+  native and listens on all interfaces: keep 5432 closed in the cloud security list and in ufw (allow
+  only the compose subnet), `pg_hba.conf` is the second line of defence.
+- arm64: PostgreSQL and PostGIS come from Ubuntu packages, which exist for arm64. The Python services and
+  Portainer are fine.
 - Apply the Docker exclusion for systemd-networkd right away (see "Solved problems").
-- Migration: `git clone` → create `.env` by hand → `rsync` tiles to `/srv/tiles` → `docker compose up -d`
-  → `docker compose run --rm --build migrate upgrade head` → `db/load/amsterdam_gebieden.sh`.
+- Migration: database server setup (see "Database server") → `git clone` → create `.env` by hand →
+  `rsync` tiles to `/srv/tiles` → `docker compose up -d` → `docker compose run --rm --build migrate upgrade head`
+  → `db/load/amsterdam_gebieden.sh` → generator.
 - Add `.env.example` (variable names without values) and move `CORS_ORIGINS` into `.env`.
 
 ### Guard against idle reclamation
