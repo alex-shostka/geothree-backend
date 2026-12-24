@@ -14,12 +14,13 @@ The stack runs with Docker Compose on a Linux host. It currently runs on a local
 
 ## Layout and how the pieces connect
 
-PostgreSQL 18 + PostGIS 3.6 runs **natively on the host**, not in Docker: cluster `18/geothree` (service `postgresql@18-geothree`, config `/etc/postgresql/18/geothree/`, log `/var/log/postgresql/postgresql-18-geothree.log`). Naming: everything of the project has the `geothree` prefix. Databases: `geothree` (main), later `geothree_test`. Roles: `postgres` (superuser, only via `sudo -u postgres`, no password), `geothree_owner` (owns the DB; migrations, loaders, generator), later `geothree_app` (DML, the API) and `geothree_readonly`. The PostGIS extension is created by `postgres`, since the owner is not a superuser. Credentials for the owner come from `.env` (`POSTGRES_USER/PASSWORD/DB`; gitignored, create it by hand on each host). Containers reach the host as `host.docker.internal:5432`; `pg_hba.conf` allows that only from the compose network's pinned subnet `172.30.0.0/24`.
+PostgreSQL 18 + PostGIS 3.6 runs **natively on the host**, not in Docker: cluster `18/geothree` (service `postgresql@18-geothree`, config `/etc/postgresql/18/geothree/`, log `/var/log/postgresql/postgresql-18-geothree.log`). Naming: everything of the project has the `geothree` prefix. Databases: `geothree` (main), later `geothree_test`. Roles: `postgres` (superuser, only via `sudo -u postgres`, no password), `geothree_owner` (owns the DB; migrations, loaders, generator), `geothree_app` (DML on the layer tables; the API) and `geothree_readonly` (SELECT); grants come from migration 0002, the roles themselves are created by `postgres`. The PostGIS extension is created by `postgres`, since the owner is not a superuser. Credentials for the owner come from `.env` (`POSTGRES_USER/PASSWORD/DB`; gitignored, create it by hand on each host). Containers reach the host as `host.docker.internal:5432`; `pg_hba.conf` allows that only from the compose network's pinned subnet `172.30.0.0/24`.
 
 `docker-compose.yml` defines these services:
 
 - `portainer`: Docker GUI on port 9443.
-- `tiles`: the only code in the repo. It is built from `tiles/` (Dockerfile → `uvicorn app.main:app` on port 8000).
+- `api`: the layers API, built from `api/` (FastAPI + psycopg async pool, plain SQL), host port 8001. Connects as `geothree_app`; settings from `API_*` variables, DB from `PG*`. `/health` (liveness), `/health/db` (readiness).
+- `tiles`: It is built from `tiles/` (Dockerfile → `uvicorn app.main:app` on port 8000).
 
 `tiles/app/main.py` is a single-file FastAPI raster tile server:
 - Tiles are **raster PNG in XYZ scheme** (not MVT), read from `TILES_DIR/{layer}/{z}/{x}/{y}.png`. In compose, the host directory `/srv/tiles` is mounted read-only as `/data/tiles`. The tiles are not in git; on a new host they are copied over with rsync.

@@ -32,8 +32,8 @@ files, logs and processes. Now it is a normal Ubuntu service.
   |---|---|---|
   | `postgres` | superuser, peer login only (`sudo -u postgres psql`), no password | admin tasks |
   | `geothree_owner` | owns database `geothree` | migrations, loader, generator, `run.sh` |
-  | `geothree_app` (later) | DML only | the API |
-  | `geothree_readonly` (later) | SELECT | pgAdmin, experiments |
+  | `geothree_app` | SELECT/INSERT/UPDATE/DELETE on `layers`, `features` | the API |
+  | `geothree_readonly` | SELECT on `layers`, `features` | pgAdmin, experiments |
 
   Databases: `geothree`, later `geothree_test` (pytest). The PostGIS extension is created by `postgres`
   (`CREATE EXTENSION postgis` needs a superuser), so migration 0001's `IF NOT EXISTS` is a no-op here.
@@ -48,7 +48,19 @@ files, logs and processes. Now it is a normal Ubuntu service.
   echo "host    /^geothree      /^geothree_     172.30.0.0/24           scram-sha-256" | sudo tee -a /etc/postgresql/18/geothree/pg_hba.conf
   sudo pg_ctlcluster 18 geothree restart
   ```
-  plus `~/.pgpass` (`localhost:5432:*:geothree_owner:<password>`, mode 600) so host psql needs no password.
+  then the API roles (grants come from migration 0002, which fails if a role is missing):
+  ```bash
+  sudo -u postgres createuser geothree_app
+  sudo -u postgres createuser geothree_readonly
+  P=$(openssl rand -hex 16); sudo -u postgres psql -X -q -c "ALTER ROLE geothree_app PASSWORD '$P';"
+  echo "GEOTHREE_APP_PASSWORD=$P" >> .env   # same for readonly into ~/.pgpass; unset P
+  ```
+  plus `~/.pgpass` (`localhost:5432:*:geothree_owner:<password>`, mode 600) so host psql needs no password,
+  and `export PGHOST=localhost PGUSER=geothree_owner PGDATABASE=geothree` in `~/.bashrc`.
+- Migration 0002 grants by table name (not `ALL TABLES`, which would hit `alembic_version` and
+  `spatial_ref_sys`) and revokes `CONNECT` on the database from `PUBLIC`. Checked: readonly can
+  `SELECT` but `CREATE TABLE` fails with `permission denied for schema public`; `\dp layers` shows
+  `geothree_app=arwd`, `geothree_readonly=r`.
 - Access from containers: compose pins the default network to `172.30.0.0/24`; containers connect to
   `host.docker.internal` (`extra_hosts: host-gateway`, i.e. the `docker0` address `172.17.0.1`). The
   server listens on all interfaces, and `pg_hba.conf` lets in only `geothree*` roles to `geothree*`
@@ -139,6 +151,14 @@ Secrets live in `.env` (gitignored): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POST
 - The real problem for the frontend is the result size: 5 features per layer per screen × 1000 layers =
   5000 objects; at 9000 layers that is ~45 000. Showing "everything" needs tiles, aggregation or limits.
 
+### Layers API (`api/`, port 8001)
+- FastAPI + psycopg 3 async pool (`psycopg_pool.AsyncConnectionPool`, 1–10 connections, plain SQL, no ORM).
+  The pool reads the `PG*` variables; settings with the `API_` prefix (pydantic-settings). The pool is
+  opened in the app's lifespan and pings a connection before lending it (`check_connection`).
+- Connects as `geothree_app`; its sessions show up in `pg_stat_activity` as `application_name = geothree-api`.
+- `/health` = liveness (process alive), `/health/db` = readiness (a query through the pool, 503 on error,
+  waits at most 5 s for a connection instead of the pool's default 30 s).
+
 ### Saved queries (`db/queries/`)
 - Numbered `.sql` files with a header comment, parameters as psql variables with defaults;
   run with `db/queries/run.sh <name> [-v var=value]`: overview, storage, bbox EXPLAIN, district lookup,
@@ -201,6 +221,12 @@ XYZ tiling, CORS, HTTP caching.
   recreated. Fix: `docker compose --profile tools down --remove-orphans`, then `up -d`.
 - `psql` as `alex` → `role "alex" does not exist`: without `-U` psql uses the Linux user name. Pass
   `-U geothree_owner`, or set `PGHOST`, `PGUSER`, `PGDATABASE` in `~/.bashrc`.
+- Migration 0002 failed with `role "geothree_app" does not exist` → roles are created by `postgres` before
+  the migration. Nothing was half-applied: PostgreSQL runs DDL inside the transaction, so it rolled back.
+- API pool: `password authentication failed for user "geothree_app"` → the password in `.env` differed from
+  the role's (typo at the prompt). Generate it once and write it to both places
+  (`openssl rand -hex 16` → `ALTER ROLE ... PASSWORD` and `.env`), then `docker compose up -d --force-recreate api`
+  (plain `up -d` does not restart a running container, so it would keep the old environment).
 - ogr2ogr: `User lacks super user privilege to be able to create event trigger` → GDAL tries to set up
   its metadata table; harmless, silenced with `--config OGR_PG_ENABLE_METADATA NO`.
 
@@ -244,4 +270,4 @@ at least ~5% of the time, ≈ 8 h a week).
 
 ### Layers API
 - Topic for posts: **9000+ layers** on the frontend (load limits, how many can be shown at once).
-- FastAPI for the layers API; Django is a separate admin service (tenants, users, JWT), see plan step 5.
+- FastAPI for the layers API (`api/`); Django is a separate admin service (tenants, users, JWT), see plan step 5.

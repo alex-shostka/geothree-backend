@@ -67,7 +67,7 @@ real load against idle reclamation.
 
 | #   | Task                                                                                         | Map items               | Status |
 | --- | -------------------------------------------------------------------------------------------- | ----------------------- | ------ |
-| 2.1 | `api` service in compose, settings from env, connection pool                                 | Python, FastAPI, Docker | ☐      |
+| 2.1 | `api` service in compose, settings from env, connection pool                                 | Python, FastAPI, Docker | ✅     |
 | 2.2 | `GET /v1/layers`: pagination (cursor vs offset), filters, sorting                            | REST, SQL               | ☐      |
 | 2.3 | `GET /v1/layers/{slug}`: metadata, bbox, feature count                                       | REST                    | ☐      |
 | 2.4 | `GET /v1/layers/{slug}/features?bbox=&zoom=`: GeoJSON, simplification per zoom, result limit | REST, SQL               | ☐      |
