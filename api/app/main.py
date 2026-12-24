@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse
 from .db import pool
 from .settings import settings
 
+from .layers import router as layers_router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,7 +25,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="GEO Three layers API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_methods=["GET"])
-
+app.include_router(layers_router)
 
 @app.get("/health")
 async def health():
