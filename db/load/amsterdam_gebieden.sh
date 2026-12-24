@@ -6,8 +6,8 @@
 # to staging.ams_<layer>. Then staging_to_features.sql registers the layer in `layers`
 # and replaces its rows in `features`. Running the script again refreshes the data.
 #
-# Runs on the VM, from any directory: it reads .env from the project root and reaches
-# PostGIS through the published port 5432. Needs gdal-bin on the host.
+# Runs on the VM, from any directory: it reads .env from the project root and connects to
+# the host's PostgreSQL on localhost:5432. Needs gdal-bin and the psql client on the host.
 #
 #   db/load/amsterdam_gebieden.sh                         # stadsdelen ggwgebieden wijken buurten
 #   db/load/amsterdam_gebieden.sh bouwblokken             # only the layers named
@@ -31,7 +31,6 @@ for layer in "${LAYERS[@]}"; do
     -nln "staging.ams_$layer" -overwrite \
     -t_srs EPSG:4326 -nlt MULTIPOLYGON -lco GEOMETRY_NAME=geom
 
-  docker compose exec -T db sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}" "$@"' _ \
-    -v layer="$layer" -v title="Amsterdam $layer" \
-    < db/load/staging_to_features.sql
+  psql -X -q -v ON_ERROR_STOP=1 -v layer="$layer" -v title="Amsterdam $layer" \
+    -f db/load/staging_to_features.sql
 done

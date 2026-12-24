@@ -14,9 +14,10 @@ The stack runs with Docker Compose on a Linux host. It currently runs on a local
 
 ## Layout and how the pieces connect
 
-`docker-compose.yml` defines three services:
+PostgreSQL 18 + PostGIS 3.6 runs **natively on the host**, not in Docker: cluster `18/geothree` (service `postgresql@18-geothree`, config `/etc/postgresql/18/geothree/`, log `/var/log/postgresql/postgresql-18-geothree.log`). Naming: everything of the project has the `geothree` prefix. Databases: `geothree` (main), later `geothree_test`. Roles: `postgres` (superuser, only via `sudo -u postgres`, no password), `geothree_owner` (owns the DB; migrations, loaders, generator), later `geothree_app` (DML, the API) and `geothree_readonly`. The PostGIS extension is created by `postgres`, since the owner is not a superuser. Credentials for the owner come from `.env` (`POSTGRES_USER/PASSWORD/DB`; gitignored, create it by hand on each host). Containers reach the host as `host.docker.internal:5432`; `pg_hba.conf` allows that only from the compose network's pinned subnet `172.30.0.0/24`.
 
-- `db`: `postgis/postgis:17-3.5`. Credentials come from `.env` (gitignored, not in the repo; create it by hand on each host). Data lives in the `pgdata` named volume. Nothing in the code uses the database yet.
+`docker-compose.yml` defines these services:
+
 - `portainer`: Docker GUI on port 9443.
 - `tiles`: the only code in the repo. It is built from `tiles/` (Dockerfile → `uvicorn app.main:app` on port 8000).
 
@@ -40,7 +41,8 @@ Write comments and docs (`docs/`, README) in English. Prefer one block comment a
 ```bash
 docker compose up -d --build tiles   # rebuild and restart the tile server after code changes
 docker compose logs -f tiles
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER"'   # vars come from .env inside the container; psql opens a pager, exit with q
+psql -h localhost -U geothree_owner -d geothree   # on the VM; password from ~/.pgpass
+sudo -u postgres psql -d geothree                 # superuser, for roles, extensions, server settings
 
 # run the tile server without Docker (from tiles/)
 pip install -r requirements.txt

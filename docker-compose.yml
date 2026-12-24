@@ -1,13 +1,22 @@
+# PostgreSQL 18 + PostGIS runs natively on the host (cluster 18/geothree), not in Docker.
+# Containers reach it as host.docker.internal:5432. The host allows that only from the
+# pinned subnet of the default network below (pg_hba.conf), so keep the subnet in sync.
+x-db-client: &db-client
+  environment:
+    PGHOST: host.docker.internal
+    PGUSER: ${POSTGRES_USER}
+    PGPASSWORD: ${POSTGRES_PASSWORD}
+    PGDATABASE: ${POSTGRES_DB}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
 services:
-  db:
-    image: postgis/postgis:17-3.5
-    container_name: geothree-db
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
   portainer:
     image: portainer/portainer-ce:lts
     container_name: portainer
@@ -33,28 +42,16 @@ services:
   generator:
     build: ./generator
     profiles: ["tools"]
-    environment:
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ${POSTGRES_DB}
-    depends_on:
-      - db
+    <<: *db-client
   # Schema migrations (Alembic, scripts in migrate/). Rebuild after adding a migration:
   #   docker compose run --rm --build migrate upgrade head
   migrate:
     build: ./migrate
     profiles: ["tools"]
-    environment:
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ${POSTGRES_DB}
-    depends_on:
-      - db
+    <<: *db-client
   # Web UI for the database, with a map view for geometry results (Geometry Viewer).
   # Opt-in through the "tools" profile: docker compose --profile tools up -d pgadmin
-  # It reaches Postgres inside the Docker network, so the server to register is host "db", port 5432.
+  # Register the server in it as host "host.docker.internal", port 5432.
   pgadmin:
     image: dpage/pgadmin4
     container_name: geothree-pgadmin
@@ -67,9 +64,8 @@ services:
       - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
-    depends_on:
-      - db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 volumes:
-  pgdata:
   portainer_data:
   pgadmin_data:
